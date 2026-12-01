@@ -250,6 +250,16 @@ $status_text = ['pending' => 'รออนุมัติ', 'approved' => 'อ�
         .pad-tools { display: flex; justify-content: space-between; font-size: 12px; color: var(--faint); margin-top: 6px; }
         .saved { border: 1px solid var(--line); border-radius: 8px; height: 200px; display: grid; place-items: center; background: #fff; }
         .saved img { max-height: 120px; max-width: 80%; }
+        .seg.tabs { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); margin-bottom: 10px; }
+        .seg.tabs label { padding: 7px; font-size: 13px; }
+        .drop { border: 1px dashed #cbd5e1; border-radius: 8px; height: 200px; display: grid; place-items: center; background: #fff; cursor: pointer; text-align: center; padding: 12px; }
+        .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+        .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .drop span { font-size: 14px; font-weight: 500; color: var(--ink); }
+        .drop small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 4px; }
+        .drop img { max-height: 160px; max-width: 90%; }
+        .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+        .pad-tools .chk { margin: 0; font-size: 12px; }
         textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 15px/1.5 var(--ui); color: var(--ink); resize: vertical; }
         textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
         .chk { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); margin-top: 10px; }
@@ -438,9 +448,11 @@ $status_text = ['pending' => 'รออนุมัติ', 'approved' => 'อ�
                 <label class="reject"><input type="radio" name="decision" value="rejected">ไม่อนุมัติ</label>
             </div>
 
-            <div class="field-lbl">
-                <span>ลายเซ็น</span>
-                <?php if ($saved_sig): ?><button type="button" class="linkbtn" id="modeToggle" onclick="sigMode(mode === 'saved' ? 'draw' : 'saved')">วาดลายเซ็นใหม่</button><?php endif; ?>
+            <div class="field-lbl"><span>ลายเซ็น</span></div>
+            <div class="seg tabs" role="radiogroup" aria-label="วิธีลงลายเซ็น">
+                <?php if ($saved_sig): ?><label><input type="radio" name="sigmode" value="saved" checked>ที่บันทึกไว้</label><?php endif; ?>
+                <label><input type="radio" name="sigmode" value="draw" <?= $saved_sig ? '' : 'checked' ?>>วาดเอง</label>
+                <label><input type="radio" name="sigmode" value="upload">แนบรูป</label>
             </div>
             <?php if ($saved_sig): ?>
                 <div class="saved" id="savedBox"><img src="<?= $e($saved_sig) ?>" alt="ลายเซ็นที่บันทึกไว้"></div>
@@ -451,6 +463,17 @@ $status_text = ['pending' => 'รออนุมัติ', 'approved' => 'อ�
                     <div class="baseline"></div>
                 </div>
                 <div class="pad-tools"><span>ใช้นิ้วหรือเมาส์เซ็นเหนือเส้น</span><button type="button" class="linkbtn" onclick="clearPad()">ล้าง</button></div>
+            </div>
+            <div id="uploadBox" class="hidden">
+                <label class="drop" id="dropZone">
+                    <input type="file" id="sigFile" accept="image/*">
+                    <span id="dropHint">แตะเพื่อเลือกรูปลายเซ็น<small>PNG / JPG หรือถ่ายรูปลายเซ็นบนกระดาษขาว · ระบบจะตัดขอบให้อัตโนมัติ</small></span>
+                    <img id="uploadPreview" class="hidden" alt="ตัวอย่างลายเซ็น">
+                </label>
+                <div class="pad-tools">
+                    <label class="chk"><input type="checkbox" id="removeBg" checked> ลบพื้นหลังสีขาว</label>
+                    <button type="button" class="linkbtn hidden" id="pickOther" onclick="document.getElementById('sigFile').click()">เลือกรูปอื่น</button>
+                </div>
             </div>
 
             <div class="field-lbl"><label for="signComment" id="commentLbl">หมายเหตุ <span style="color:var(--faint);font-weight:400">(ถ้ามี)</span></label></div>
@@ -535,10 +558,64 @@ function sigMode(m) {
     mode = m;
     document.getElementById('savedBox')?.classList.toggle('hidden', m !== 'saved');
     document.getElementById('drawBox').classList.toggle('hidden', m !== 'draw');
-    const t = document.getElementById('modeToggle');
-    if (t) t.textContent = m === 'saved' ? 'วาดลายเซ็นใหม่' : 'ใช้ลายเซ็นที่บันทึกไว้';
+    document.getElementById('uploadBox').classList.toggle('hidden', m !== 'upload');
+    document.getElementById('signError').classList.add('hidden');
     if (m === 'draw') resizePad();
 }
+document.querySelectorAll('input[name="sigmode"]').forEach(r => r.addEventListener('change', () => sigMode(r.value)));
+
+// แนบรูปลายเซ็น: วาดลง canvas ใหม่ (ล้าง metadata / ไฟล์แปลกปลอม) → ลบพื้นขาว → ตัดขอบ → PNG
+let uploadImg = null, uploadData = null;
+const sigFile = document.getElementById('sigFile');
+const dropZone = document.getElementById('dropZone');
+function loadSigFile(file) {
+    if (!file) return;
+    if (!/^image\//.test(file.type)) return showErr('กรุณาเลือกไฟล์รูปภาพ');
+    if (file.size > 15 * 1024 * 1024) return showErr('รูปใหญ่เกินไป (สูงสุด 15 MB)');
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); uploadImg = img; processUpload(); };
+    img.onerror = () => { URL.revokeObjectURL(url); showErr('เปิดรูปนี้ไม่ได้ ลองใช้ไฟล์ PNG หรือ JPG'); };
+    img.src = url;
+}
+function processUpload() {
+    if (!uploadImg) return;
+    document.getElementById('signError').classList.add('hidden');
+    const removeBg = document.getElementById('removeBg').checked;
+    uploadData = null;
+    // ย่อจนไฟล์ไม่เกิน ~900 KB (เซิร์ฟเวอร์รับไม่เกิน 1 MB)
+    for (const max of [1000, 700, 480]) {
+        const s = Math.min(1, max / Math.max(uploadImg.naturalWidth, uploadImg.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(uploadImg.naturalWidth * s));
+        c.height = Math.max(1, Math.round(uploadImg.naturalHeight * s));
+        const x = c.getContext('2d', {willReadFrequently: true});
+        x.drawImage(uploadImg, 0, 0, c.width, c.height);
+        if (removeBg) {
+            const id = x.getImageData(0, 0, c.width, c.height), d = id.data;
+            for (let i = 0; i < d.length; i += 4) {
+                const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+                if (l >= 210) d[i + 3] = 0;
+                else if (l > 150) d[i + 3] = Math.round(d[i + 3] * (210 - l) / 60);
+            }
+            x.putImageData(id, 0, 0);
+        }
+        const out = trimCanvas(c, removeBg ? 24 : 0, !removeBg);
+        if (!out) break;
+        if (out.length * 0.75 < 900 * 1024) { uploadData = out; break; }
+    }
+    const prev = document.getElementById('uploadPreview');
+    prev.classList.toggle('hidden', !uploadData);
+    document.getElementById('dropHint').classList.toggle('hidden', !!uploadData);
+    document.getElementById('pickOther').classList.toggle('hidden', !uploadData);
+    if (uploadData) prev.src = uploadData;
+    else showErr(removeBg ? 'ไม่พบลายเซ็นในรูป ลองใช้รูปที่หมึกเข้มกว่านี้ หรือปิด "ลบพื้นหลังสีขาว"' : 'รูปใหญ่เกินไป');
+}
+sigFile.addEventListener('change', () => { loadSigFile(sigFile.files[0]); sigFile.value = ''; });
+document.getElementById('removeBg').addEventListener('change', processUpload);
+['dragenter', 'dragover'].forEach(ev => dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => dropZone.addEventListener(ev, () => dropZone.classList.remove('over')));
+dropZone.addEventListener('drop', e => { e.preventDefault(); loadSigFile(e.dataTransfer.files[0]); });
 function openSign() {
     document.getElementById('sheet').classList.remove('hidden');
     document.body.style.overflow = 'hidden';
@@ -573,21 +650,25 @@ pad.addEventListener('pointermove', e => {
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => pad.addEventListener(ev, () => { drawing = false; }));
 
 // ตัดขอบว่างรอบลายเซ็น
-function trimmed() {
-    const {width, height} = pad;
-    const d = ctx.getImageData(0, 0, width, height).data;
-    let x0 = width, y0 = height, x1 = -1, y1 = -1;
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-        if (d[(y * width + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+function trimCanvas(src, alphaMin = 0, whole = false) {
+    const {width, height} = src;
+    let x0 = 0, y0 = 0, x1 = width - 1, y1 = height - 1;
+    if (!whole) {
+        const d = src.getContext('2d').getImageData(0, 0, width, height).data;
+        x0 = width; y0 = height; x1 = -1; y1 = -1;
+        for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+            if (d[(y * width + x) * 4 + 3] > alphaMin) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        }
+        if (x1 < 0) return null;
+        const m = 6;
+        x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(width - 1, x1 + m); y1 = Math.min(height - 1, y1 + m);
     }
-    if (x1 < 0) return null;
-    const m = 6;
-    x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(width - 1, x1 + m); y1 = Math.min(height - 1, y1 + m);
     const out = document.createElement('canvas');
     out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
-    out.getContext('2d').drawImage(pad, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+    out.getContext('2d').drawImage(src, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
     return out.toDataURL('image/png');
 }
+const trimmed = () => trimCanvas(pad);
 function showErr(msg) {
     const el = document.getElementById('signError');
     el.textContent = msg;
@@ -599,8 +680,8 @@ async function submitSign() {
     const decision = document.querySelector('input[name="decision"]:checked').value;
     const comment = document.getElementById('signComment').value.trim();
     if (decision === 'rejected' && !comment) { document.getElementById('signComment').focus(); return showErr('กรุณาระบุเหตุผลที่ไม่อนุมัติ'); }
-    const signature = mode === 'saved' ? 'saved' : (hasInk ? trimmed() : null);
-    if (!signature) return showErr('กรุณาเซ็นชื่อในกรอบก่อน');
+    const signature = mode === 'saved' ? 'saved' : mode === 'upload' ? uploadData : (hasInk ? trimmed() : null);
+    if (!signature) return showErr(mode === 'upload' ? 'กรุณาเลือกรูปลายเซ็นก่อน' : 'กรุณาเซ็นชื่อในกรอบก่อน');
 
     const fd = new FormData();
     fd.append('token', TOKEN);
