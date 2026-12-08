@@ -42,23 +42,15 @@ while ($row = mysqli_fetch_assoc($result)) {
     $pr_list[] = $row;
 }
 
-$user_role_sup = $_SESSION['role'] ?? '';
-$sup_id = $_SESSION['sup_id'] ?? 0;
-$auto_filter_supplier = '';
-
-$is_staff_or_acc = (strpos($user_role_sup, 'staff') === 0 || $user_role_sup === 'acc');
-
-if ($is_staff_or_acc && !empty($sup_id) && $sup_id > 0) {
-    $supplier_sql = "SELECT id, company_name FROM suppliers WHERE id = $sup_id ORDER BY company_name ASC";
-    $sup_name_query = mysqli_query($conn, "SELECT company_name FROM suppliers WHERE id = $sup_id LIMIT 1");
-    if ($sup_row = mysqli_fetch_assoc($sup_name_query)) {
-        $auto_filter_supplier = $sup_row['company_name'];
+// ตัวเลือกหน่วยงาน = เฉพาะหน่วยงานที่อยู่ในใบขอซื้อของผู้ใช้เอง (ทุกหน่วยงาน ไม่ล็อกตาม sup_id)
+$suppliers = [];
+foreach ($pr_list as $pr_row) {
+    $name = (string)($pr_row['supplier_name'] ?? '');
+    if ($name !== '' && !isset($suppliers[$name])) {
+        $suppliers[$name] = ['company_name' => $name];
     }
-} else {
-    $supplier_sql = "SELECT id, company_name FROM suppliers ORDER BY company_name ASC";
 }
-$supplier_res = mysqli_query($conn, $supplier_sql);
-$suppliers = mysqli_fetch_all($supplier_res, MYSQLI_ASSOC);
+uasort($suppliers, fn($a, $b) => strcmp(supplier_display_name($a['company_name']), supplier_display_name($b['company_name'])));
 ?>
 
 <div class="w-full p-0">
@@ -71,12 +63,9 @@ $suppliers = mysqli_fetch_all($supplier_res, MYSQLI_ASSOC);
                         class="text-[10px] md:text-[12px] font-bold text-slate-800 uppercase mb-1 block ml-1">หน่วยงาน/บริษัท</label>
                     <select id="filterSupplier"
                         class="w-full bg-slate-50 border border-slate-200 text-slate-700 text-xs rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block p-2 transition-all">
-                        <?php if (!$is_staff_or_acc || empty($auto_filter_supplier)): ?>
-                            <option value="">ทั้งหมด (Show All)</option>
-                        <?php endif; ?>
+                        <option value="">ทั้งหมด (Show All)</option>
                         <?php foreach ($suppliers as $s): ?>
-                            <option value="<?= htmlspecialchars($s['company_name']) ?>"
-                                <?= ($auto_filter_supplier === $s['company_name']) ? 'selected' : '' ?>>
+                            <option value="<?= htmlspecialchars($s['company_name']) ?>">
                                 <?= htmlspecialchars(supplier_display_name($s['company_name']), ENT_QUOTES, 'UTF-8') ?>
                             </option>
                         <?php endforeach; ?>
@@ -410,7 +399,6 @@ $suppliers = mysqli_fetch_all($supplier_res, MYSQLI_ASSOC);
 
 <script>
     const PR_DATA = <?= json_encode($pr_list, JSON_UNESCAPED_UNICODE) ?>;
-    const AUTO_FILTER_SUPPLIER = <?= json_encode($auto_filter_supplier, JSON_UNESCAPED_UNICODE) ?>;
     const IS_VIEWER = <?= json_encode(is_viewer()) ?>;
     const USER_ROLE = <?= json_encode($_SESSION['role'] ?? '') ?>;
 
@@ -428,11 +416,6 @@ $suppliers = mysqli_fetch_all($supplier_res, MYSQLI_ASSOC);
             ],
             "drawCallback": function () { updateBulkUI(); }
         });
-
-        if (AUTO_FILTER_SUPPLIER) {
-            $('#filterSupplier').val(AUTO_FILTER_SUPPLIER);
-            prTable.column(3).search(AUTO_FILTER_SUPPLIER).draw();
-        }
 
         // Sync Filters
         $('#filterSupplier').on('change', function () {
@@ -700,9 +683,8 @@ $suppliers = mysqli_fetch_all($supplier_res, MYSQLI_ASSOC);
     }
 
     function resetFilter() {
-        $('#filterSupplier').val(AUTO_FILTER_SUPPLIER || '');
-        $('#filterStatus, #minDate, #maxDate, #mobileSearch').val('');
-        prTable.column(3).search(AUTO_FILTER_SUPPLIER || '');
+        $('#filterSupplier, #filterStatus, #minDate, #maxDate, #mobileSearch').val('');
+        prTable.column(3).search('');
         prTable.column(8).search('');
         prTable.draw();
         renderMobileCards();
