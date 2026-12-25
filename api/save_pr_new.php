@@ -125,11 +125,6 @@ try {
     $grand_total = ($total_subtotal + $total_vat) - $total_wht;
     $total_after_wht = $grand_total; // เพิ่มการคำนวณค่านี้
 
-    if (pr_quote_is_required($grand_total) && !$quote_data['enabled']) {
-        mysqli_rollback($conn);
-        pr_quotes_fail('ยอดสุทธิเกิน ' . number_format(PR_QUOTE_REQUIRED_ABOVE) . ' บาท ต้องแนบใบเทียบราคาอย่างน้อย ' . PR_QUOTE_MIN_STORES . ' ร้าน');
-    }
-
     // ตรวจงบ/โครงการ: ยอด PR ต้องไม่เกินงบคงเหลือ (ล็อกแถวงบไว้จนจบ transaction)
     $budget_error = budget_pr_check($conn, $budget_type_id, $budget_project_id, $grand_total);
     if ($budget_error !== null) {

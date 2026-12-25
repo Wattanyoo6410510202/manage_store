@@ -13,7 +13,6 @@ require_once __DIR__ . '/pr_quotes_lib.php';
 $pr_quote_existing = $pr_quote_existing ?? [];
 $pr_quote_reason = $pr_quote_reason ?? '';
 $pr_quote_config = [
-    'requiredAbove' => PR_QUOTE_REQUIRED_ABOVE,
     'minStores' => PR_QUOTE_MIN_STORES,
     'maxStores' => PR_QUOTE_MAX_STORES,
     'stores' => array_map(fn($s) => ['id' => (int)$s['id'], 'name' => (string)$s['store_name']], $pr_quote_stores ?? []),
@@ -64,9 +63,6 @@ $pr_quote_enabled = !empty($pr_quote_existing) || $pr_quote_force_enabled;
             </span>
             <p class="text-[12px] text-slate-500 mt-1">
                 เทียบ <?= PR_QUOTE_MIN_STORES ?>–<?= PR_QUOTE_MAX_STORES ?> ร้าน ระบบจะใช้ราคาของร้านที่เลือกเป็นราคาในใบขอซื้อ
-                <span id="prQuoteRequiredBadge" class="hidden ml-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 border border-rose-100 font-bold">
-                    บังคับ: ยอดเกิน <?= number_format(PR_QUOTE_REQUIRED_ABOVE) ?> บาท
-                </span>
             </p>
         </div>
         <label class="<?= $pr_quote_force_enabled ? 'hidden' : 'flex' ?> items-center gap-2 cursor-pointer select-none">

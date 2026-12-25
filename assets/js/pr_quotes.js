@@ -13,14 +13,12 @@ document.addEventListener('DOMContentLoaded', function () {
     const config = JSON.parse(panel.dataset.config || '{}');
     const MAX = config.maxStores || 3;
     const MIN = config.minStores || 2;
-    const REQUIRED_ABOVE = config.requiredAbove || 10000;
 
     const toggle = document.getElementById('prQuoteToggle');
     const body = document.getElementById('prQuoteBody');
     const table = document.getElementById('prQuoteTable');
     const reasonWrap = document.getElementById('prQuoteReasonWrap');
     const reasonInput = document.getElementById('prQuoteReason');
-    const requiredBadge = document.getElementById('prQuoteRequiredBadge');
     const addSlotBtn = document.getElementById('prQuoteAddSlot');
     const slotEls = Array.from(panel.querySelectorAll('.prq-slot'));
 
@@ -241,23 +239,8 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             if (full) renderTable(); else updateTotals();
             if (applySelection()) recalcMain();
-            updateRequired();
         } finally {
             busy = false;
-        }
-    }
-
-    function mainGrandTotal() {
-        const el = document.getElementById('grandtotal_display');
-        return el ? num(el.innerText.replace(/,/g, '')) : 0;
-    }
-
-    function updateRequired() {
-        const required = mainGrandTotal() > REQUIRED_ABOVE + 0.001;
-        requiredBadge.classList.toggle('hidden', !required);
-        if (required && !toggle.checked) {
-            toggle.checked = true;
-            setTimeout(onToggle, 0); // ออกจาก sync() ก่อน แล้วค่อยเปิดแผง
         }
     }
 
@@ -296,14 +279,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // ---------- events ----------
-    toggle.addEventListener('change', () => {
-        if (!toggle.checked && mainGrandTotal() > REQUIRED_ABOVE + 0.001) {
-            toggle.checked = true;
-            alert(`ยอดสุทธิเกิน ${REQUIRED_ABOVE.toLocaleString()} บาท ต้องทำใบเทียบราคา`);
-            return;
-        }
-        onToggle();
-    });
+    toggle.addEventListener('change', onToggle);
 
     addSlotBtn.addEventListener('click', () => {
         const free = slotEls.find((el) => el.classList.contains('hidden'));
@@ -410,10 +386,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }, true);
 
     function validate() {
-        if (!isEnabled()) {
-            return mainGrandTotal() > REQUIRED_ABOVE + 0.001
-                ? `ยอดสุทธิเกิน ${REQUIRED_ABOVE.toLocaleString()} บาท ต้องทำใบเทียบราคาอย่างน้อย ${MIN} ร้าน` : null;
-        }
+        if (!isEnabled()) return null;
         const slots = activeSlots().filter((slot) => slotStoreId(slot));
         if (slots.length < MIN) return `ใบเทียบราคา: กรุณาเลือกร้านอย่างน้อย ${MIN} ร้าน`;
         const ids = slots.map(slotStoreId);
@@ -454,5 +427,5 @@ document.addEventListener('DOMContentLoaded', function () {
         if (refs[i] !== undefined && refs[i] !== null) refInput(row).value = Number(refs[i]).toFixed(2);
     });
     addSlotBtn.classList.toggle('hidden', activeSlots().length >= MAX);
-    if (toggle.checked) onToggle(); else updateRequired();
+    if (toggle.checked) onToggle();
 });

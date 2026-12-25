@@ -3,12 +3,11 @@
  * ใบเทียบราคาใน PR (Price Comparison)
  *
  * - เทียบได้ 2–3 ร้าน (stores) ต่อ PR เลือกร้านเดียวทั้งใบ
- * - เป็นตัวเลือก แต่ถ้ายอดสุทธิ PR เกิน PR_QUOTE_REQUIRED_ABOVE บาท ต้องเทียบราคา
+ * - เป็นตัวเลือก ไม่บังคับไม่ว่ายอด PR จะเท่าไร
  * - ถ้าไม่เลือกร้านที่ราคาถูกที่สุด ต้องระบุเหตุผล
  * - ราคาของร้านที่เลือกจะถูกใช้เป็นราคาใน pr_items และ store_id ของ PR
  */
 
-const PR_QUOTE_REQUIRED_ABOVE = 10000;
 const PR_QUOTE_MIN_STORES = 2;
 const PR_QUOTE_MAX_STORES = 4;
 const PR_QUOTE_UPLOAD_DIR = __DIR__ . '/uploads/pr_quotes/';
@@ -29,11 +28,6 @@ function pr_quote_method(float $amount): string
         return 'ตกลงราคา';
     }
     return $amount <= 2000000 ? 'สอบราคา' : 'ประกวดราคา';
-}
-
-function pr_quote_is_required(float $grand_total): bool
-{
-    return $grand_total > PR_QUOTE_REQUIRED_ABOVE + 0.001;
 }
 
 /**

@@ -90,14 +90,10 @@ prq_assert(pr_quote_method(100000) === 'ตกลงราคา', 'method <= 10
 prq_assert(pr_quote_method(100000.01) === 'สอบราคา', 'method > 100k');
 prq_assert(pr_quote_method(2000000.01) === 'ประกวดราคา', 'method > 2M');
 
-// เกณฑ์บังคับ: เกิน 10,000 เท่านั้น
-prq_assert(!pr_quote_is_required(10000.00), '10,000 exactly is optional');
-prq_assert(pr_quote_is_required(10000.01), 'above 10,000 is required');
-
 // API ต้องใช้ lib นี้
 foreach (['api/save_pr_new.php', 'api/update_pr_new.php'] as $file) {
     $src = file_get_contents(__DIR__ . '/../' . $file);
-    foreach (['pr_quotes_parse(', 'pr_quote_is_required(', 'pr_quotes_save('] as $needle) {
+    foreach (['pr_quotes_parse(', 'pr_quotes_save('] as $needle) {
         prq_assert(strpos($src, $needle) !== false, "$file uses $needle");
     }
 }

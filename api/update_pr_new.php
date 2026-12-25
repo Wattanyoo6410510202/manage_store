@@ -141,11 +141,6 @@ if ($store_id === 0) $store_id = null;
         $new_wht_amount = $new_subtotal * ($wht_percent / 100);
         $net_grand_total = ($new_subtotal + $new_vat) - $new_wht_amount;
 
-        if (pr_quote_is_required($net_grand_total) && !$quote_data['enabled']) {
-            mysqli_rollback($conn);
-            pr_quotes_fail('ยอดสุทธิเกิน ' . number_format(PR_QUOTE_REQUIRED_ABOVE) . ' บาท ต้องแนบใบเทียบราคาอย่างน้อย ' . PR_QUOTE_MIN_STORES . ' ร้าน');
-        }
-
         // ตรวจงบ/โครงการ (ไม่นับยอดเดิมของ PR ใบนี้)
         $budget_error = budget_pr_check($conn, $budget_type_id, $budget_project_id, $net_grand_total, $pr_id);
         if ($budget_error !== null) {
